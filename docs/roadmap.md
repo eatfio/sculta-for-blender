@@ -1,20 +1,59 @@
-# Roadmap
+# Sculta for Blender 开发路线
 
-## Native Blender workflow
+## 当前能力与开发范围
 
-- Add dimension handles, snapping and viewport measurement overlays.
-- Validate undo and redo during interactive edits and preserve complete render normals and textures.
-- Add material assets and more Geometry Nodes templates.
+Sculta for Blender v0.1.0 使用 Sculta v0.4.6。以下版本是开发计划。
 
-## AI and engine interoperability
+| 环节 | 已验证的能力 | 插件开发任务 |
+| --- | --- | --- |
+| 生成模型 | Sculta-Pipe 支持用变量表达尺寸，本地引擎可执行脚本 | 将文字或参考图转换为紧凑的脚本，摆脱固定模板限制 |
+| 参数编辑 | 当前插件只为内置模板显示参数面板 | 从每次生成的脚本及参数声明中识别可编辑变量，为选中物体生成控件 |
+| 本地重建 | 修改变量后重新提交脚本，引擎可在本地计算新几何 | 将控件值写回对应变量，校验并更新 Blender 网格，保留参数关系 |
 
-- Make structured model proposals available through explicit provider setup and user review.
-- Use platform credential storage and keep outbound requests explicit.
-- Use a shared validated model service for future MCP clients. Gate file exports and destructive changes when remote clients are added.
-- Propose a named scene GLB endpoint and a capable execution-hints API upstream.
+### 本机验证示例
 
-## CAD and manufacturing
+将以下脚本按毫米提交给本地引擎的 `POST /v1/eval` 接口。
 
-- Introduce operation-specific UI and test supported analytic geometry.
-- Support scene-level CAD export, drawings, part labels and dimensions where the engine exports them.
-- Extend design data with manufacturing-verified hardware, cut lists and material metadata.
+```text
+w=100
+Body=box(w,50,20,z0=0)
+```
+
+将 `w` 改为 150 后再次提交，返回的尺寸从 100 × 50 × 20 毫米变为 150 × 50 × 20 毫米。两次求值均无需调用 AI。返回的零件数据包含尺寸和体积，未提供将 `w` 显示为“宽度”所需的中文标签、控件类型和取值范围。
+
+因此，插件需要保存可编辑变量与控件的对应关系。只有保留了源码和有效绑定的参数才承诺支持离线调节。任意导入网格的设计参数反推不在本轮范围内。
+
+## 产品目标
+
+用图片、文字或两者组合生成可编辑的 Blender 模型，尽量减少从首次生成到完成修改所消耗的 Token。AI 用简短的 Sculta-Pipe 源码表达几何关系，本地引擎计算网格。用户可以直接使用生成结果，也可以在当前物体的参数面板中继续调整。
+
+计划在主界面提供参考图、文字描述和生成按钮。选中生成物体后显示该物体的参数和追加修改输入框。使用 Blender 原生选择和大纲视图，取消独立模型管理和家具快速创建入口。已有模板模型保留读取和编辑兼容性。
+
+## v0.2 · 文字生成与本地调参
+
+现有 AI 方案校验器只接受模板名和参数。新增独立的生成路径，允许模型在引擎支持的范围内自由组合几何体。先用文字打通以下流程。
+
+1. AI 返回紧凑源码及少量可编辑参数绑定。插件补全默认单位、步长和控件设置。校验参数标识、类型、取值范围和绑定，并用本地引擎验证几何。
+2. 只为生成时明确标记的独立变量创建控件。派生尺寸保留原表达式，避免用户修改数值时破坏依赖关系。尺寸等连续值、数量等整数值分别使用合适的控件。关联尺寸通过同一参数驱动。没有可靠绑定时允许直接使用模型。
+3. 参数修改在本地重建，保存源码、绑定和当前值到 `.blend`。重建失败时保留上次有效几何和参数，显示具体原因。
+4. 用相同任务比较 Sculta-Pipe 与直接生成 Blender Python 的总 Token、耗时、生成成功率和几何正确性。计入提示、工具返回和失败重试，分别记录输入与输出。
+
+验收示例：从文字生成带六个均布孔的圆盘，面板提供外径、厚度、孔径、孔数和孔中心分布圆直径。将六孔改为八孔，孔位自动重新均布。断开 AI 服务后仍可调整，保存重开后继续编辑。调参期间 AI 调用次数为零。
+
+## v0.3 · 参考图建模与尺寸校准
+
+支持参考图单独输入或配合文字。复用文字生成的源码、参数绑定和本地编辑流程。优先支持轮廓清晰的几何物体。单图缺少尺度时标明估算值，允许输入一个已知尺寸校准比例。背面和遮挡结构标为推测。记录图像输入消耗，避免每次调参重复发送图片。
+
+验收示例：从支架参考图生成模型，输入已知底板宽度校准比例，随后在本地调整板厚与孔距。
+
+## v0.4 · 用局部修改降低连续建模的 Token 消耗
+
+现有参数能表达的修改优先由本地控件完成。新增结构时只发送必要的参数、相关源码片段和修改要求，返回局部修改。校验版本、绑定与几何后再应用，保留其余参数和用户编辑。上下文不足时再补充相关信息。
+
+验收示例：给支架增加加强筋，保留之前校准的底板宽度和孔距。比较局部修改与完整重新生成的实际消耗，报告失败重试后的总成本。
+
+## 如何验证 Token 节省效果
+
+- **首次生成**：固定模型版本、任务、精度要求和重试上限。分别统计生成代码的 Token 和完成整个任务的总 Token，单列图像输入成本。只在几何质量达标的结果之间比较成本，同时公开失败率。
+- **手动调参**：保留本地 Sculta 引擎，断开 AI 服务。连续修改参数并重开文件，核对实际尺寸和 AI 请求日志。目标为零次 AI 调用、零 AI Token。
+- **追加结构**：在同一个初始模型上比较局部修改和完整重新生成，统计包含重试的总消耗，并验证原有参数仍能驱动几何体。

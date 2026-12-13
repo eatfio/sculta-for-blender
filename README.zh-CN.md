@@ -16,4 +16,4 @@ Sculta Studio 将本机 Sculta-Pipe 几何运算接入 Blender 视口。0.1.0 �
 
 本机引擎默认地址为 `127.0.0.1:8080`。Linux x86_64 和 aarch64 可使用仓库提供的 SHA-256 校验安装脚本。Windows 与 macOS 可从锁定源码构建独立引擎。 [安装指南](docs/installation.md)
 
-[使用指南](docs/user-guide.md) · [测试结果](docs/testing.md) · [已知限制](docs/known-issues.md) · [英文 README](README.md)
+[开发路线](docs/roadmap.md) · [使用指南](docs/user-guide.md) · [测试结果](docs/testing.md) · [已知限制](docs/known-issues.md) · [英文 README](README.md)
