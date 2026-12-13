@@ -17,6 +17,7 @@ from ..engine.runner import Runner, python_executable
 from .mesh_update import MODEL_ID, Deferred, apply
 from .scheduler import Scheduler
 
+ACTION_NAMES = {"sync": "重建", "validate": "校验", "export": "导出"}
 CACHE_LIMIT = 8 * 1024 * 1024
 ERRORS = (EngineError, OSError, ValueError, RuntimeError, TypeError, KeyError)
 
@@ -43,7 +44,7 @@ class Runtime:
         self.engine = Manager()
         self.scheduler = Scheduler()
         self.status = {}
-        self.connection = "Checking local engine"
+        self.connection = "正在检查本地引擎"
         self.connected = False
         self.version = ""
         self.port = DEFAULT_PORT
@@ -62,7 +63,7 @@ class Runtime:
 
     def log(self, action, message, request=None):
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
-        identity = f" model={request.model} request={request.revision}" if request else ""
+        identity = f" 模型={request.model} 请求={request.revision}" if request else ""
         self.entries.append(f"{stamp} {action}{identity} {message}")
 
     def job(self, payload, lifetime=35):
@@ -86,7 +87,7 @@ class Runtime:
             self.health_job = None
         self.connected = False
         self.next_health = 0
-        self.connection = "Checking local engine"
+        self.connection = "正在检查本地引擎"
         self.version = ""
 
     def disconnect(self):
@@ -119,7 +120,7 @@ class Runtime:
 
     def _health(self, now):
         if self.engine.process and not self.engine.owned:
-            self.log("engine", f"owned process exited with status {self.engine.process.returncode}")
+            self.log("引擎", f"托管进程已退出，退出码 {self.engine.process.returncode}")
             self.engine.stop()
             self.reconnect()
         if not self.health_job and now >= self.next_health:
@@ -138,13 +139,13 @@ class Runtime:
                 self.connection_changes += 1
                 self.cache.clear()
                 self.cache_size = 0
-                self.log("engine", f"connected to {result['version']}")
+                self.log("引擎", f"已连接到 {result['version']}")
             self.connected = True
             self.version = result["version"]
-            self.connection = "Local engine connected"
+            self.connection = "本地引擎已连接"
         except ERRORS as error:
             if self.connected:
-                self.log("engine", str(error))
+                self.log("引擎", str(error))
             self.connected = False
             self.version = ""
             self.connection = str(error)
@@ -165,18 +166,18 @@ class Runtime:
         model = root[MODEL_ID]
         self.ready.pop(model, None)
         self.scheduler.submit(model, {**payload, "scene": scene.name}, debounce_ms)
-        self.status[model] = "Geometry queued"
+        self.status[model] = "等待重建几何体"
 
     def auxiliary(self, root, scene, payload):
         from .scheduler import Request
 
         if len(self.exports) >= 16:
-            raise EngineError("Sculta request queue is full")
+            raise EngineError("Sculta 请求队列已满")
         self.scheduler.sequence += 1
         now = monotonic()
         self.exports.append(Request(root[MODEL_ID], self.scheduler.sequence, now, now,
                                     {**payload, "scene": scene.name}))
-        self.status[root[MODEL_ID]] = f"{payload['action'].title()} queued"
+        self.status[root[MODEL_ID]] = f"等待{ACTION_NAMES[payload['action']]}"
 
     def _apply_ready(self):
         for model, (request, data) in tuple(self.ready.items()):
@@ -189,18 +190,18 @@ class Runtime:
                 self.last_timing = {**data["timing"], "mesh_update_ms": duration,
                                     "total_ms": (monotonic() - request.started) * 1000}
                 root.sculta.last_code = request.payload["code"]
-                self.status[model] = f"Ready · {len(data['meshes'])} parts"
+                self.status[model] = f"已就绪 · {len(data['meshes'])} 个零件"
                 if archived:
-                    self.status[model] += f" · {len(archived)} former parts kept as native meshes"
+                    self.status[model] += f" · 已将 {len(archived)} 个原零件保留为独立网格"
                 if data.get("warnings"):
                     self.status[model] += f" · {str(data['warnings'][0])[:180]}"
-                self.log("sync", json.dumps(self.last_timing), request)
+                self.log("同步", json.dumps(self.last_timing), request)
             except Deferred as error:
                 self.status[model] = str(error)
                 continue
-            except ERRORS as error:
+            except (*ERRORS, AttributeError, IndexError, ReferenceError) as error:
                 self.status[model] = str(error)
-                self.log("sync error", str(error), request)
+                self.log("同步错误", str(error), request)
             self.ready.pop(model, None)
 
     def _accept(self, job, request, key, data):
@@ -215,12 +216,12 @@ class Runtime:
                     self.cache_size += size
                 self.ready[request.model] = (request, data)
         elif action == "validate":
-            self.status[request.model] = f"Valid script · {len(data['parts'])} parts"
+            self.status[request.model] = f"脚本校验通过 · {len(data['parts'])} 个零件"
             if data.get("warnings"):
                 self.status[request.model] += f" · {str(data['warnings'][0])[:180]}"
         else:
             atomic_write(request.payload["destination"], (job.directory / "export.bin").read_bytes())
-            self.status[request.model] = "Engine export saved"
+            self.status[request.model] = "导出文件已保存"
 
     def _poll_job(self):
         if not self.active:
@@ -234,7 +235,7 @@ class Runtime:
         except ERRORS as error:
             if request.payload["action"] != "sync" or self.scheduler.is_current(request):
                 self.status[request.model] = str(error)
-                self.log(f"{request.payload['action']} error", str(error), request)
+                self.log(f"{ACTION_NAMES[request.payload['action']]}错误", str(error), request)
         job.close()
         self.active = None
 
@@ -248,7 +249,7 @@ class Runtime:
             return
         _, root = self.resolve(request)
         if root is None:
-            self.status[request.model] = "Model identity is missing or duplicated"
+            self.status[request.model] = "模型标识缺失或重复"
             return
         payload = {key: value for key, value in request.payload.items() if key not in ("scene", "destination")}
         key = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -261,10 +262,10 @@ class Runtime:
             return
         try:
             self.active = (self.job(payload), request, key)
-            self.status[request.model] = f"{payload['action'].title()} running"
+            self.status[request.model] = f"正在{ACTION_NAMES[payload['action']]}"
         except ERRORS as error:
             self.status[request.model] = str(error)
-            self.log("helper startup error", str(error), request)
+            self.log("辅助进程启动失败", str(error), request)
 
     def tick(self):
         if self.port_provider:

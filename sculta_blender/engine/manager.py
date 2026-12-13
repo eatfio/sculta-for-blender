@@ -22,12 +22,12 @@ def find_engine(configured=""):
         path = Path(configured).expanduser().resolve()
         if path.is_file() and os.access(path, os.X_OK):
             return str(path)
-        raise EngineError(f"Configured engine is missing or is not executable: {path}")
+        raise EngineError(f"引擎程序不存在或无法执行：{path}")
     for name in ENGINE_NAMES:
         path = shutil.which(name)
         if path:
             return path
-    raise EngineError("Sculta engine missing. Set the executable in extension preferences.")
+    raise EngineError("未找到 Sculta 引擎，请在插件偏好设置中指定引擎程序")
 
 
 class Manager:
@@ -43,7 +43,7 @@ class Manager:
 
     def start(self, executable, port):
         if self.owned:
-            raise EngineError("Sculta has already started an engine")
+            raise EngineError("Sculta 引擎已启动")
         path = find_engine(executable)
         # Bind only for a quick availability check. The spawned process handles
         # any race between this check and its own bind.
@@ -53,7 +53,7 @@ class Manager:
             try:
                 probe.bind(("127.0.0.1", port))
             except OSError as error:
-                raise EngineError(f"Cannot bind local port {port}: {error}") from error
+                raise EngineError(f"无法绑定本地端口 {port}：{error}") from error
         try:
             with self.log_path.open("wb") as log:
                 self.process = subprocess.Popen(
@@ -63,7 +63,7 @@ class Manager:
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
         except OSError as error:
-            raise EngineError(f"Engine startup failed: {error}") from error
+            raise EngineError(f"引擎启动失败：{error}") from error
         self.port = port
 
     def stop(self):

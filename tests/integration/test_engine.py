@@ -72,7 +72,7 @@ def test_exports_and_recovery(engine):
     with pytest.raises(EngineError, match="422"):
         client.evaluate('Body = load("outside.glb")')
     path = Path(manager.process.args[0])
-    with pytest.raises(EngineError, match="Cannot bind"):
+    with pytest.raises(EngineError, match="无法绑定"):
         competitor = Manager()
         try:
             competitor.start(str(path), client.port)
@@ -80,7 +80,8 @@ def test_exports_and_recovery(engine):
             competitor.close()
     assert manager.owned
     manager.stop()
-    with pytest.raises(EngineError, match="connection failed"):
+    # Windows may time out before a stopped loopback port reports connection refusal.
+    with pytest.raises(EngineError, match="引擎连接失败|引擎请求超时"):
         client.health()
     manager.start(str(path), client.port)
     for _ in range(50):
@@ -103,7 +104,7 @@ def test_multi_glb_keeps_named_parts(engine, tmp_path):
     assert {node["name"] for node in document["nodes"]} == set(roles)
     assert len(document["meshes"]) == len(roles)
     assert document["buffers"][0]["byteLength"] == len(binary)
-    with pytest.raises(EngineError, match="Select a Part ID"):
+    with pytest.raises(EngineError, match="请选择零件标识"):
         execute({**payload, "format": "step"}, tmp_path)
     execute({**payload, "format": "step", "part": "Top"}, tmp_path)
     assert (tmp_path / "export.bin").read_bytes().startswith(b"ISO-10303-21")

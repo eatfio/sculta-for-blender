@@ -24,14 +24,14 @@ def test_latest_request_and_multi_model_debounce():
 
 @pytest.mark.parametrize("payload", [b"", b"not-glb", b"glTF" + bytes(18)])
 def test_bad_glb(payload):
-    with pytest.raises(EngineError, match="Geometry import failed"):
+    with pytest.raises(EngineError, match="几何体导入失败"):
         decode(payload)
 
 
 def test_failed_requests_are_reported_without_network(monkeypatch):
     client = Client(8080)
     monkeypatch.setattr(client, "_request", lambda *args: (b'{"version":"9","status":"ok"}', {}))
-    with pytest.raises(EngineError, match="Incompatible"):
+    with pytest.raises(EngineError, match="版本不兼容"):
         client.health()
     monkeypatch.setattr(client, "_request", lambda *args: (b'{"ok":false,"text":"Bad script"}', {}))
     with pytest.raises(EngineError, match="Bad script"):

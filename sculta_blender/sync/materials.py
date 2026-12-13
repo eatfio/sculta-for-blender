@@ -5,6 +5,13 @@ import json
 
 import bpy
 
+MATERIAL_NAMES = {
+    "Oak": "橡木", "Walnut": "胡桃木", "Ash": "白蜡木",
+    "White Lacquer": "白色烤漆", "Black Lacquer": "黑色烤漆", "Black Metal": "黑色金属",
+    "Stainless Steel": "不锈钢", "Brass": "黄铜", "Glass": "玻璃", "Marble": "大理石",
+    "Concrete": "混凝土", "Leather": "皮革", "Grey Fabric": "灰色织物",
+}
+
 PRESETS = {
     "Oak": ((0.43, 0.26, 0.115, 1), 0, 0.47),
     "Walnut": ((0.19, 0.085, 0.04, 1), 0, 0.42),
@@ -24,7 +31,7 @@ PRESETS = {
 
 def material_for(role=None, description=None, created=None):
     if description:
-        name = str(description.get("name", "Pipe Material"))[:60]
+        name = str(description.get("name", "脚本材质"))[:60]
         key = "pipe:" + hashlib.sha256(json.dumps(description, sort_keys=True).encode()).hexdigest()
         pbr = description.get("pbrMetallicRoughness", {})
         color = pbr.get("baseColorFactor", (1, 1, 1, 1))
@@ -34,7 +41,7 @@ def material_for(role=None, description=None, created=None):
             "KHR_materials_transmission", {}
         ).get("transmissionFactor", 0)
     elif role in PRESETS:
-        name, key = role, f"preset:{role}"
+        name, key = MATERIAL_NAMES[role], f"preset:{role}"
         color, metallic, roughness = PRESETS[role]
         transmission = 1 if role == "Glass" else 0
     else:
@@ -51,7 +58,12 @@ def material_for(role=None, description=None, created=None):
     material.roughness = roughness
     if not material.node_tree:
         material.use_nodes = True
-    shader = material.node_tree.nodes.get("Principled BSDF")
+    # Blender translates node names when using a localized interface.
+    shader = next((node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"), None)
+    if shader is None:
+        if created is None:
+            bpy.data.materials.remove(material)
+        raise RuntimeError("材质缺少原理化 BSDF 节点，请检查材质设置")
     shader.inputs["Base Color"].default_value = color
     shader.inputs["Metallic"].default_value = metallic
     shader.inputs["Roughness"].default_value = roughness

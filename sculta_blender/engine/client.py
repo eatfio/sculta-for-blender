@@ -17,7 +17,7 @@ class EngineError(RuntimeError):
 class Client:
     def __init__(self, port, timeout=8):
         if type(port) is not int or not 1 <= port <= 65535:
-            raise EngineError("Invalid engine port")
+            raise EngineError("引擎端口无效")
         self.port = port
         self.timeout = timeout
 
@@ -35,9 +35,9 @@ class Client:
                     detail = json.loads(raw).get("error") or response.reason
                 except (ValueError, AttributeError):
                     detail = response.reason
-                raise EngineError(f"HTTP {response.status}: {str(detail)[:1000]}")
+                raise EngineError(f"引擎请求失败（HTTP {response.status}）：{str(detail)[:1000]}")
             if len(raw) > MAX_RESPONSE:
-                raise EngineError("Engine response exceeds the 32 MiB limit")
+                raise EngineError("引擎响应超过 32 MiB")
             engine_header = response.getheader("X-Forma-Exec-Ms")
             elapsed = (perf_counter() - start) * 1000
             return raw, {
@@ -45,9 +45,9 @@ class Client:
                 "engine_ms": float(engine_header) if engine_header else None,
             }
         except TimeoutError as error:
-            raise EngineError("Engine request timed out") from error
+            raise EngineError("引擎请求超时") from error
         except (OSError, http.client.HTTPException) as error:
-            raise EngineError(f"Engine connection failed: {error}") from error
+            raise EngineError(f"引擎连接失败：{error}") from error
         finally:
             connection.close()
 
@@ -56,15 +56,15 @@ class Client:
         try:
             data = json.loads(raw)
         except (UnicodeError, ValueError) as error:
-            raise EngineError("Engine returned invalid JSON") from error
+            raise EngineError("引擎返回的 JSON 无效") from error
         if not isinstance(data, dict):
-            raise EngineError("Engine returned an invalid object")
+            raise EngineError("引擎返回的对象无效")
         return data
 
     def health(self):
         data = self._json(self._request("GET", "/health")[0])
         if data.get("status") != "ok" or data.get("version") != VERSION:
-            raise EngineError(f"Incompatible engine (expected {VERSION}, got {data.get('version')})")
+            raise EngineError(f"引擎版本不兼容（需要 {VERSION}，当前为 {data.get('version')}）")
         return data
 
     def spec(self):
@@ -73,9 +73,9 @@ class Client:
 
     def evaluate(self, code, output="json", part=None):
         if not isinstance(code, str) or not code.strip() or len(code.encode("utf-8")) > MAX_SOURCE:
-            raise EngineError("Script must contain between 1 byte and 256 KiB of UTF-8")
+            raise EngineError("脚本须采用 UTF-8 编码，大小应在 1 字节至 256 KiB 之间")
         if output not in ("json", *EXPORTS):
-            raise EngineError("Unsupported export format")
+            raise EngineError("不支持此导出格式")
         payload = {"code": code, "format": output, "strict": True, "dialect": "pipe", "unit": "mm"}
         if part is not None:
             payload["part"] = part
@@ -83,7 +83,7 @@ class Client:
         if output == "json":
             result = self._json(raw)
             if result.get("ok") is not True or not isinstance(result.get("parts"), dict):
-                raise EngineError(str(result.get("text", "Invalid engine observation"))[:1000])
+                raise EngineError(str(result.get("text", "引擎返回的结果无效"))[:1000])
             return result, timing
         return raw, timing
 

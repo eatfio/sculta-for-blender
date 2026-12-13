@@ -1,17 +1,17 @@
 schema_version = "1.0.0"
 id = "sculta_blender"
 version = "0.1.0"
-name = "Sculta for Blender"
-tagline = "Edit parametric CAD geometry with a local Sculta engine"
-maintainer = "Sculta for Blender contributors"
+name = "Sculta 参数化建模"
+tagline = "使用本地 Sculta 引擎编辑参数化 CAD 模型"
+maintainer = "Sculta for Blender 贡献者"
 type = "add-on"
 blender_version_min = "5.2.0"
 license = ["SPDX:GPL-3.0-or-later"]
 tags = ["Modeling", "Mesh"]
 
 [permissions]
-network = "Communicate with a Sculta engine on this computer"
-files = "Read user-selected scripts and write requested exports"
+network = "与本机 Sculta 引擎通信"
+files = "读取选定的脚本并写入导出文件"
 
 [build]
 paths_exclude_pattern = ["__pycache__/", "**/__pycache__/", "**/*.pyc"]

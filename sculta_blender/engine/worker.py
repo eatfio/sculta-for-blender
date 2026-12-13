@@ -31,14 +31,14 @@ def execute(job, directory):
     parts = sorted(observation["parts"])
     if action == "export":
         if not parts:
-            raise EngineError("No named geometry to export")
+            raise EngineError("没有可导出的具名几何体")
         if len(parts) == 1:
             data, timing = client.evaluate(code, job["format"], parts[0])
         else:
             if job["format"] != "glb":
-                raise EngineError(f"Select a Part ID for {job['format'].upper()}: {', '.join(parts)[:500]}")
+                raise EngineError(f"请选择零件标识以导出 {job['format'].upper()}: {', '.join(parts)[:500]}")
             if len(parts) > MAX_PARTS:
-                raise EngineError("Combined GLB exceeds 100 parts")
+                raise EngineError("合并的 GLB 超过 100 个零件")
             def exports():
                 for part in parts:
                     yield part, client.evaluate(code, "glb", part)[0]
@@ -49,10 +49,10 @@ def execute(job, directory):
     if action == "validate":
         return {"parts": parts, "warnings": observation.get("warnings", [])}
     if not 1 <= len(parts) <= MAX_PARTS or not all(PART_ID.fullmatch(part) for part in parts):
-        raise EngineError("Model needs 1–100 named parts with simple Sculta identifiers")
+        raise EngineError("模型需要 1 至 100 个具名零件，请使用简单的 Sculta 标识符")
     roles = job.get("roles")
     if roles is not None and set(parts) != set(roles):
-        raise EngineError("Generated parts differ from the template")
+        raise EngineError("生成的零件与模板不一致")
 
     def get_part(part):
         raw, timing = client.evaluate(code, "glb", part=part)
@@ -68,7 +68,7 @@ def execute(job, directory):
         for part, mesh, timing in pool.map(get_part, parts):
             size += len(mesh["vertices"]) * 96 + len(mesh["faces"]) * 140
             if size > MAX_RESULT:
-                raise EngineError("Combined geometry exceeds the synchronization size limit")
+                raise EngineError("合并后的几何体超出同步大小限制")
             meshes[part] = mesh
             timings.append(timing)
     return {
@@ -92,7 +92,7 @@ def write_result(directory):
         result = {"error": str(error)[:1200]}
     raw = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
     if len(raw) > MAX_RESULT:
-        raw = b'{"error":"Geometry exceeds the IPC size limit"}'
+        raw = '{"error":"几何体超出进程间通信的大小限制"}'.encode()
     temporary = directory / "result.tmp"
     temporary.write_bytes(raw)
     temporary.replace(directory / "result.json")

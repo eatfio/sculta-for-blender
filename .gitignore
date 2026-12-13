@@ -7,3 +7,4 @@ dist/*.zip
 *.blend1
 
 dist/SHA256SUMS
+/local-engine/

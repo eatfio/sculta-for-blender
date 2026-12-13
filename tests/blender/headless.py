@@ -10,6 +10,10 @@ from pathlib import Path
 
 import bpy
 
+# Exercise localized default material node names in the installed extension.
+bpy.context.preferences.view.language = "zh_HANS"
+bpy.context.preferences.view.use_translate_new_dataname = True
+
 test_dir = Path(os.environ["SCULTA_TEST_DIR"])
 install = bpy.ops.extensions.package_install_files(
     filepath=os.environ["SCULTA_TEST_ZIP"], repo="user_default", enable_on_install=True,
@@ -43,7 +47,7 @@ def pump(condition, seconds=12):
 
 def settled(root):
     identifier = root[MODEL_ID]
-    pump(lambda: runtime.status.get(identifier, "").startswith("Ready"))
+    pump(lambda: runtime.status.get(identifier, "").startswith("已就绪"))
 
 
 def close_to(actual, expected):
@@ -98,6 +102,8 @@ root_id = root[MODEL_ID]
 part = mesh_update.parts_for(root)[0]
 part_id = part[mesh_update.OBJECT_ID]
 assert part[mesh_update.PART_ID] == "Body"
+assert part.name == "主体"
+assert root.name == "Sculta · 长方体"
 context.view_layer.update()
 close_to(tuple(part.dimensions), (1, 0.5, 0.75))
 material = bpy.data.materials.new("Headless user override")
@@ -135,7 +141,7 @@ original_source = root.sculta.source.as_string()
 root.sculta.source.clear()
 root.sculta.source.write("Body = sphere(220)")
 assert bpy.ops.sculta.model(action="RUN") == {"FINISHED"}
-pump(lambda: runtime.status.get(root_id, "").startswith("Topology change blocked"))
+pump(lambda: runtime.status.get(root_id, "").startswith("已阻止拓扑更改"))
 assert part.data == mesh and part.modifiers[0] == modifier
 root.sculta.source.clear()
 root.sculta.source.write("Body = missing_shape(1)")
@@ -176,7 +182,7 @@ assert len(mesh_update.parts_for(cabinet)) == 8
 assert len(bpy.data.meshes) < count_meshes, runtime.status[cabinet_id]
 cabinet.sculta.height = 60
 cabinet.sculta.count = 20
-assert "insufficient" in runtime.status[cabinet_id] or "fit" in runtime.status[cabinet_id]
+assert "不足" in runtime.status[cabinet_id]
 assert len(mesh_update.parts_for(cabinet)) == 8
 activate(root)
 for ext in ("step", "json", "sculta"):

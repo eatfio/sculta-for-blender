@@ -23,17 +23,17 @@ class Proposal:
 
 def validate_proposal(response):
     if not isinstance(response, str) or len(response.encode("utf-8")) > 16_384:
-        raise ValueError("Invalid proposal size")
+        raise ValueError("方案大小无效")
     record = json.loads(response)
     if type(record) is not dict or set(record) != {"template", "parameters"}:
-        raise ValueError("Provide only a template and parameters")
+        raise ValueError("请仅提供模板和参数")
     template, updates = record["template"], record["parameters"]
     if not isinstance(template, str) or template not in TEMPLATES or type(updates) is not dict:
-        raise ValueError("Invalid template proposal")
+        raise ValueError("模板方案无效")
     definition = TEMPLATES[template]
     parameters = definition.defaults()
     if set(updates) - set(parameters):
-        raise ValueError("Unknown template parameter")
+        raise ValueError("未知的模板参数")
     parameters.update(updates)
     proposal = Proposal(template, parameters)
     proposal.preview()

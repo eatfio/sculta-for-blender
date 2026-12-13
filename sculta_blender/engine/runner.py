@@ -21,7 +21,7 @@ def python_executable(*resource_dirs):
                      python / "bin" / "python3", python / "python.exe"):
             if path.is_file():
                 return str(path)
-    raise EngineError("Bundled Blender Python not found")
+    raise EngineError("未找到 Blender 自带的 Python")
 
 
 class Runner:
@@ -104,9 +104,9 @@ class Job:
         if code is not None:
             with self.runner.log_path.open("rb") as stream:
                 detail = stream.read(4096).decode("utf-8", "replace").strip()
-            raise EngineError(f"Sculta helper exited with status {code}. {detail[-800:]}")
+            raise EngineError(f"Sculta 辅助进程已退出，退出码 {code}。{detail[-800:]}")
         if monotonic() > self.deadline:
-            raise EngineError("Sculta helper exceeded the time limit")
+            raise EngineError("Sculta 辅助进程超时")
         return None
 
     def close(self):

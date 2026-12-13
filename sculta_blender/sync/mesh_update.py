@@ -27,6 +27,24 @@ class Deferred(SyncError):
     pass
 
 
+PART_NAMES = {
+    "Body": "主体", "Top": "桌面", "Leg_FL": "左前桌腿", "Leg_FR": "右前桌腿",
+    "Leg_BL": "左后桌腿", "Leg_BR": "右后桌腿", "LeftPanel": "左侧板", "RightPanel": "右侧板",
+    "BackPanel": "背板", "TopPanel": "顶板", "BottomPanel": "底板", "Partition": "隔板",
+    "Plinth": "底座", "DrawerBase": "抽屉底板", "DrawerLeft": "抽屉左侧板", "DrawerRight": "抽屉右侧板",
+    "DrawerFront": "抽屉前板", "DrawerBack": "抽屉后板", "Rail": "挂衣杆", "LeftRail": "左床边板",
+    "RightRail": "右床边板", "Head": "床头板", "Foot": "床尾板",
+}
+
+
+def part_name(part):
+    prefix, _, number = part.partition("_")
+    labels = {"Door": "柜门", "Shelf": "层板", "Slat": "床板条"}
+    if prefix in labels and number.isdigit():
+        return f"{labels[prefix]} {number}"
+    return PART_NAMES.get(part, part)
+
+
 def parts_for(root):
     owner = root.get(MODEL_ID)
     return [child for child in root.children_recursive
@@ -41,20 +59,20 @@ def topology_matches(mesh, data):
 def protected_data(obj, include_modifiers=True):
     mesh = obj.data
     if obj.vertex_groups:
-        return "vertex groups"
+        return "顶点组"
     if mesh.shape_keys:
-        return "shape keys"
+        return "形态键"
     if mesh.uv_layers:
-        return "UV layers"
+        return "UV 层"
     if mesh.has_custom_normals:
-        return "custom normals"
+        return "自定义法线"
     if any(not item.is_internal and not item.is_required and item.name not in {"material_index", "sharp_face"}
            for item in mesh.attributes):
-        return "mesh attributes or sculpt data"
+        return "网格属性或雕刻数据"
     if any(face.use_smooth for face in mesh.polygons):
-        return "face shading edits"
+        return "已修改的面着色"
     if include_modifiers and obj.modifiers:
-        return "modifiers that may reference vertex indices"
+        return "可能引用顶点索引的修改器"
     return ""
 
 
@@ -85,7 +103,7 @@ def _fill_mesh(mesh, data, scale, materials, existing=None):
         layer = mesh.uv_layers.new(name="Sculta UV")
         layer.uv.foreach_set("vector", array("f", chain.from_iterable(data["uv"])))
     if mesh.validate(verbose=False, clean_customdata=False):
-        raise SyncError("Blender rejected the generated mesh")
+        raise SyncError("Blender 无法接受生成的网格")
     mesh.update()
 
 
@@ -127,21 +145,21 @@ def _can_remove(root, obj):
 def apply(scene, root, incoming):
     start = perf_counter()
     if scene.objects.get(root.name) != root:
-        raise SyncError("Model is no longer in its original scene")
+        raise SyncError("模型已离开原场景")
     model_id = root[MODEL_ID]
     current = {}
     for obj in parts_for(root):
         part = obj[PART_ID]
         if part in current or obj.type != "MESH":
-            raise SyncError(f"Conflicting Blender objects for part {part}")
+            raise SyncError(f"零件 {part} 对应的物体存在冲突")
         current[part] = obj
     if any(obj.mode != "OBJECT" for obj in current.values()):
-        raise Deferred("Exit Edit or Sculpt mode to apply the pending geometry")
+        raise Deferred("请退出编辑或雕刻模式以更新几何体")
     if len(root.users_collection) != 1:
-        raise SyncError("The model root must belong to exactly one collection")
+        raise SyncError("模型根物体必须且只能属于一个集合")
     scale = scene.unit_settings.scale_length if scene.unit_settings.system != "NONE" else 1.0
     if not math.isfinite(scale) or scale <= 0:
-        raise SyncError("Scene unit scale must be positive")
+        raise SyncError("场景单位比例必须大于零")
 
     # Stage all mesh datablocks and protect topology before touching live parts.
     old_meshes, created_materials, created_meshes, created_objects = [], [], [], []
@@ -155,35 +173,36 @@ def apply(scene, root, incoming):
 
     try:
         for part, data in incoming.items():
+            label = part_name(part) if root.sculta.kind != "SCRIPT" else part
             obj = current.get(part)
             if obj:
                 if obj.get(HASH) == data["hash"] and obj.get(BU_SCALE) == scale:
                     continue
                 same_topology = topology_matches(obj.data, data)
                 if obj.data.shape_keys:
-                    raise SyncError(f"{part} has shape keys. Freeze or duplicate the part before rebuilding.")
+                    raise SyncError(f"{part} 含有形态键，请先冻结或复制零件再重建")
                 if same_topology and obj.data.users == 1:
                     updates.append((obj, _positions(data, scale)))
                     properties.append((obj, data["hash"]))
                     continue
                 protection = protected_data(obj)
                 if not same_topology and protection:
-                    raise SyncError(f"Topology change blocked for {part}: {protection}")
+                    raise SyncError(f"已阻止拓扑更改，零件 {part} 含有{protection}")
                 if same_topology:
                     mesh = obj.data.copy()
                     created_meshes.append(mesh)
                     mesh.vertices.foreach_set("co", _positions(data, scale))
                     mesh.update()
                 else:
-                    mesh = bpy.data.meshes.new(f"Sculta · {part}")
+                    mesh = bpy.data.meshes.new(f"Sculta · {label}")
                     created_meshes.append(mesh)
                     _fill_mesh(mesh, data, scale, material, obj)
                 replacements.append((obj, mesh))
             else:
-                mesh = bpy.data.meshes.new(f"Sculta · {part}")
+                mesh = bpy.data.meshes.new(f"Sculta · {label}")
                 created_meshes.append(mesh)
                 _fill_mesh(mesh, data, scale, material)
-                obj = bpy.data.objects.new(part, mesh)
+                obj = bpy.data.objects.new(label, mesh)
                 created_objects.append(obj)
                 obj[MODEL_ID], obj[PART_ID], obj[OBJECT_ID] = model_id, part, uuid4().hex
             properties.append((obj, data["hash"]))

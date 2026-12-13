@@ -16,11 +16,11 @@ class Parameter:
 
     def validate(self, value):
         if type(value) not in (int, float) or not math.isfinite(value):
-            raise ValueError(f"{self.label} must be a finite number")
+            raise ValueError(f"{self.label}必须是有限数值")
         if type(self.default) is int and self.unit == "count" and value != int(value):
-            raise ValueError(f"{self.label} must be an integer")
+            raise ValueError(f"{self.label}必须是整数")
         if not self.minimum <= value <= self.maximum:
-            raise ValueError(f"{self.label} must be between {self.minimum} and {self.maximum} {self.unit}")
+            raise ValueError(f"{self.label}应在 {self.minimum} 至 {self.maximum} 之间")
         return int(value) if self.unit == "count" else float(value)
 
 
@@ -55,12 +55,12 @@ class Template:
 
     def generate(self, values):
         if set(values) != {p.key for p in self.parameters}:
-            raise ValueError("Parameter keys do not match the template")
+            raise ValueError("参数名称与模板不匹配")
         values = {p.key: p.validate(values[p.key]) for p in self.parameters}
         parts = tuple(self.builder(**values))
         if any(min(part.size) <= 0.001 for part in parts):
-            raise ValueError("Dimensions, count and thickness leave insufficient room for the parts")
-        return "# Sculta Studio • dimensions in mm\n" + "\n".join(part.pipe() for part in parts), parts
+            raise ValueError("零件空间不足，请调整尺寸、数量或厚度")
+        return "# Sculta • 尺寸单位为毫米\n" + "\n".join(part.pipe() for part in parts), parts
 
 
 def box(width, depth, height):
@@ -69,7 +69,7 @@ def box(width, depth, height):
 
 def table(width, depth, height, thickness, leg):
     if leg * 2 >= min(width, depth) or thickness >= height:
-        raise ValueError("Legs and top must fit within the table")
+        raise ValueError("桌腿或桌面尺寸过大，请调整餐桌尺寸")
     yield Part("Top", (width, depth, thickness), (0, 0, height - thickness / 2))
     for label, x, y in (("FL", -1, -1), ("FR", 1, -1), ("BL", -1, 1), ("BR", 1, 1)):
         yield Part(f"Leg_{label}", (leg, leg, height - thickness),
@@ -80,7 +80,7 @@ def table(width, depth, height, thickness, leg):
 def carcass(width, depth, height, thickness, base=0):
     t = thickness
     if width <= 3 * t or depth <= 2 * t or height - base <= 3 * t:
-        raise ValueError("Panels must fit inside the cabinet")
+        raise ValueError("柜内空间不足，请调整柜体尺寸或板材厚度")
     for label, side in (("Left", -1), ("Right", 1)):
         yield Part(f"{label}Panel", (t, depth, height - base),
                    (side * (width - t) / 2, 0, (height + base) / 2))
@@ -92,7 +92,7 @@ def carcass(width, depth, height, thickness, base=0):
 def shelves(width, depth, lower, upper, t, count, x=0):
     gap = (upper - lower - count * t) / (count + 1)
     if gap < t:
-        raise ValueError("There is insufficient vertical clearance for the shelves")
+        raise ValueError("层板间距不足，请增加高度或减少层板数量")
     for index in range(count):
         z = lower + (index + 1) * gap + (index + 0.5) * t
         yield Part(f"Shelf_{index + 1:02}", (width, depth - t, t), (x, -t / 2, z))
@@ -123,7 +123,7 @@ def wardrobe(width, depth, height, thickness, count):
     t = thickness
     base = 3 * t
     if width <= 7 * t or depth <= 4 * t or height <= 12 * t:
-        raise ValueError("Wardrobe requires room for the partition, drawers and clothes rail")
+        raise ValueError("衣柜内部空间不足，无法容纳隔板、抽屉和挂衣杆")
     body_depth = depth - t
     for part in carcass(width, body_depth, height, t, base):
         x, y, z = part.center
@@ -153,7 +153,7 @@ def bed(width, depth, height, thickness, count):
     inside = depth - 2 * t
     slat = inside / (2 * count)
     if width <= 3 * t or slat < 10 or height <= 2 * t:
-        raise ValueError("Rails and slats must fit inside the bed")
+        raise ValueError("床架内部空间不足，请调整边框或床板条尺寸")
     for name, direction in (("Left", -1), ("Right", 1)):
         yield Part(f"{name}Rail", (t, inside, height), (direction * (width - t) / 2, 0, height / 2))
     for name, direction in (("Head", 1), ("Foot", -1)):
@@ -164,11 +164,12 @@ def bed(width, depth, height, thickness, count):
 
 
 def dims(width, depth, height):
-    return tuple(Parameter(key, key.title(), value, 1, 20000, step=10)
+    labels = {"width": "宽度", "depth": "深度", "height": "高度"}
+    return tuple(Parameter(key, labels[key], value, 1, 20000, step=10)
                  for key, value in zip(("width", "depth", "height"), (width, depth, height)))
 
 
-THICKNESS = Parameter("thickness", "Panel thickness", 18, 3, 300)
+THICKNESS = Parameter("thickness", "板材厚度", 18, 3, 300)
 
 
 def count(default, label, minimum=0, maximum=30):
@@ -176,13 +177,13 @@ def count(default, label, minimum=0, maximum=30):
 
 
 TEMPLATES = {
-    "BOX": Template("Box", dims(1000, 500, 750), box),
-    "TABLE": Template("Dining Table", (*dims(1800, 900, 750), Parameter("thickness", "Top thickness", 32, 3, 300),
-                                      Parameter("leg", "Leg width", 65, 5, 400)), table),
-    "CABINET": Template("Storage Cabinet", (*dims(900, 420, 1000), THICKNESS, count(2, "Shelves")), storage),
-    "WARDROBE": Template("Wardrobe", (*dims(1600, 600, 2100), THICKNESS, count(3, "Shelves")), wardrobe),
-    "BOOKSHELF": Template("Bookshelf", (*dims(900, 320, 1700), THICKNESS, count(4, "Shelves")), cabinet),
-    "BED": Template("Bed Frame", (*dims(1600, 2100, 320), THICKNESS, count(12, "Slats", 1, 40)), bed),
+    "BOX": Template("长方体", dims(1000, 500, 750), box),
+    "TABLE": Template("餐桌", (*dims(1800, 900, 750), Parameter("thickness", "桌面厚度", 32, 3, 300),
+                                      Parameter("leg", "桌腿宽度", 65, 5, 400)), table),
+    "CABINET": Template("储物柜", (*dims(900, 420, 1000), THICKNESS, count(2, "层板数量")), storage),
+    "WARDROBE": Template("衣柜", (*dims(1600, 600, 2100), THICKNESS, count(3, "层板数量")), wardrobe),
+    "BOOKSHELF": Template("书架", (*dims(900, 320, 1700), THICKNESS, count(4, "层板数量")), cabinet),
+    "BED": Template("床架", (*dims(1600, 2100, 320), THICKNESS, count(12, "床板条数量", 1, 40)), bed),
 }
 
 

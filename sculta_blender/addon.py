@@ -22,7 +22,7 @@ from . import __version__
 from .engine.compatibility import DEFAULT_PORT, EXPORTS
 from .engine.manager import find_engine, platform_key
 from .modeling.templates import TEMPLATES, design_parts, part_records
-from .sync.materials import PRESETS, material_for
+from .sync.materials import MATERIAL_NAMES, PRESETS, material_for
 from .sync.mesh_update import HASH, MODEL_ID, OBJECT_ID, PART_ID, detach, parts_for
 from .sync.runtime import ERRORS, Runtime, atomic_write
 
@@ -30,7 +30,7 @@ PACKAGE = __package__
 RUNTIME = None
 _MUTATING = False
 KINDS = [(key, template.label, "") for key, template in TEMPLATES.items()] + [
-    ("SCRIPT", "Sculta-Pipe Script", "Editable Sculta-Pipe source"),
+    ("SCRIPT", "Sculta-Pipe 脚本", "可编辑的 Sculta-Pipe 源码"),
 ]
 
 
@@ -70,14 +70,14 @@ def active_root(context):
 def values(root):
     template = TEMPLATES[root.sculta.kind]
     if root.sculta.template_version != template.version:
-        raise ValueError(f"Unknown template version {root.sculta.template_version}; saved geometry is preserved")
+        raise ValueError(f"未知模板版本 {root.sculta.template_version}，已保留原有几何体")
     return {field.key: getattr(root.sculta, field.key) for field in template.parameters}
 
 
 def model_source(root, regenerate=False):
     model = root.sculta
     if model.schema != 1:
-        raise ValueError(f"Unsupported model schema {model.schema}; saved geometry is preserved")
+        raise ValueError(f"不支持模型数据版本 {model.schema}，已保留原有几何体")
     if model.kind in TEMPLATES:
         code, roles = part_records(model.kind, values(root))
         if regenerate:
@@ -88,7 +88,7 @@ def model_source(root, regenerate=False):
                 model.source.write(code)
         return code, roles
     if not model.source:
-        raise ValueError("Model has no Sculta-Pipe text")
+        raise ValueError("模型缺少 Sculta-Pipe 源码")
     return model.source.as_string(), None
 
 
@@ -103,7 +103,7 @@ def queue(root, context, immediate=False):
         RUNTIME.submit(root, context.scene, {"action": "sync", "code": code, "roles": roles}, debounce)
     except ERRORS as error:
         RUNTIME.status[root[MODEL_ID]] = str(error)
-        RUNTIME.log("parameters", str(error))
+        RUNTIME.log("参数", str(error))
 
 
 def changed(self, context):
@@ -123,21 +123,21 @@ def changed(self, context):
             RUNTIME.status[root[MODEL_ID]] = str(error)
     else:
         RUNTIME.invalidate(root[MODEL_ID])
-        RUNTIME.status[root[MODEL_ID]] = "Parameters changed · rebuild to apply"
+        RUNTIME.status[root[MODEL_ID]] = "参数已修改，请重建模型以应用更改"
 
 
 class ModelSettings(bpy.types.PropertyGroup):
     schema: IntProperty(default=1, options={"HIDDEN"})
     template_version: IntProperty(default=1, options={"HIDDEN"})
-    kind: EnumProperty(items=KINDS)
-    source: PointerProperty(type=bpy.types.Text)
-    live: BoolProperty(name="Live rebuild", default=True, update=changed)
+    kind: EnumProperty(name="类型", items=KINDS)
+    source: PointerProperty(name="源码", type=bpy.types.Text)
+    live: BoolProperty(name="实时重建", default=True, update=changed)
     last_code: StringProperty(options={"HIDDEN"})
     preset: StringProperty(options={"HIDDEN"})
-    mode: EnumProperty(items=[
-        ("PARAMETRIC", "Parametric", "Generate base mesh from Sculta"),
-        ("HYBRID", "Hybrid", "Generate base mesh and keep Blender modifiers"),
-        ("NATIVE", "Frozen mesh", "Keep current geometry for Blender editing"),
+    mode: EnumProperty(name="模式", items=[
+        ("PARAMETRIC", "参数化模式", "使用 Sculta 生成基础网格"),
+        ("HYBRID", "混合模式", "生成基础网格并保留 Blender 修改器"),
+        ("NATIVE", "已冻结的网格", "保留当前几何体以便在 Blender 中编辑"),
     ])
 
 
@@ -148,7 +148,7 @@ def _add_parameter_fields():
             fields.setdefault(field.key, field)
     for field in fields.values():
         constructor = IntProperty if field.unit == "count" else FloatProperty
-        description = "Number of parts" if field.unit == "count" else "Millimetres"
+        description = "零件数量" if field.unit == "count" else "毫米"
         kwargs = {"precision": 2} if constructor == FloatProperty else {}
         ModelSettings.__annotations__[field.key] = constructor(
             name=field.label, description=description, default=field.default,
@@ -163,16 +163,16 @@ _add_parameter_fields()
 class ScultaPreferences(bpy.types.AddonPreferences):
     bl_idname = PACKAGE
 
-    executable: StringProperty(name="Engine executable", subtype="FILE_PATH")
-    port: IntProperty(name="Local port", default=DEFAULT_PORT, min=1024, max=65535)
-    debounce: IntProperty(name="Debounce (ms)", default=150, min=0, max=2000)
+    executable: StringProperty(name="引擎程序", subtype="FILE_PATH")
+    port: IntProperty(name="本地端口", default=DEFAULT_PORT, min=1024, max=65535)
+    debounce: IntProperty(name="重建延迟（毫秒）", default=150, min=0, max=2000)
 
     def draw(self, context):
         layout = self.layout
         layout.prop(self, "executable")
         layout.prop(self, "port")
         layout.prop(self, "debounce")
-        layout.label(text="Server address: 127.0.0.1")
+        layout.label(text="服务地址 127.0.0.1")
 
 
 def new_text(label, code=""):
@@ -219,11 +219,11 @@ def source_for_export(root):
 
 class SCULTA_OT_engine(bpy.types.Operator):
     bl_idname = "sculta.engine"
-    bl_label = "Sculta Engine"
+    bl_label = "Sculta 引擎"
 
-    action: EnumProperty(items=[(key, name, "") for key, name in (
-        ("START", "Start Engine"), ("STOP", "Stop Engine"), ("RESTART", "Restart Engine"),
-        ("RECONNECT", "Reconnect"), ("LOGS", "Show Logs"), ("SETTINGS", "Engine Settings"),
+    action: EnumProperty(name="操作", items=[(key, name, "") for key, name in (
+        ("START", "启动引擎"), ("STOP", "停止引擎"), ("RESTART", "重启引擎"),
+        ("RECONNECT", "重新连接"), ("LOGS", "查看日志"), ("SETTINGS", "引擎设置"),
     )])
 
     def execute(self, context):
@@ -241,12 +241,12 @@ class SCULTA_OT_engine(bpy.types.Operator):
                 RUNTIME.reconnect()
             if self.action == "LOGS":
                 log = "\n".join(RUNTIME.entries) + "\n\n" + RUNTIME.engine.log_tail()
-                display_text(context, new_text("Diagnostics", log), keep=False)
+                display_text(context, new_text("诊断", log), keep=False)
             if self.action == "SETTINGS":
                 bpy.ops.screen.userpref_show()
                 context.preferences.active_section = "ADDONS"
         except ERRORS as error:
-            RUNTIME.log("engine error", str(error))
+            RUNTIME.log("引擎错误", str(error))
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
         return {"FINISHED"}
@@ -254,10 +254,10 @@ class SCULTA_OT_engine(bpy.types.Operator):
 
 class SCULTA_OT_create(bpy.types.Operator):
     bl_idname = "sculta.create"
-    bl_label = "Create Sculta Model"
+    bl_label = "创建 Sculta 模型"
     bl_options = {"REGISTER", "UNDO"}
 
-    kind: EnumProperty(items=KINDS)
+    kind: EnumProperty(name="类型", items=KINDS)
 
     @classmethod
     def poll(cls, context):
@@ -271,15 +271,15 @@ class SCULTA_OT_create(bpy.types.Operator):
 
 class SCULTA_OT_select(bpy.types.Operator):
     bl_idname = "sculta.select"
-    bl_label = "Select Sculta Model"
+    bl_label = "选择 Sculta 模型"
 
-    model: StringProperty()
+    model: StringProperty(name="模型")
 
     def execute(self, context):
         roots = [obj for obj in context.view_layer.objects if obj.type == "EMPTY"
                  and obj.get(MODEL_ID) == self.model]
         if len(roots) != 1 or context.mode != "OBJECT":
-            self.report({"ERROR"}, "Model is unavailable, duplicated, or in a different edit mode")
+            self.report({"ERROR"}, "模型不可用或标识重复，请检查模型并切换到物体模式")
             return {"CANCELLED"}
         context.scene.sculta_active_model = roots[0]
         roots[0].select_set(True)
@@ -312,7 +312,7 @@ def duplicate_model(context, original):
 def delete_model(context, root):
     objects = set(parts_for(root)) | {root}
     if any(len([scene for scene in obj.users_scene if scene != context.scene]) for obj in objects):
-        raise ValueError("Unlink this linked model from other scenes before deleting it")
+        raise ValueError("删除前请先解除此模型与其他场景的关联")
     RUNTIME.invalidate(root[MODEL_ID])
     for obj in objects:
         for child in list(obj.children):
@@ -339,16 +339,16 @@ def display_text(context, text, keep=True):
 
 class SCULTA_OT_model(bpy.types.Operator):
     bl_idname = "sculta.model"
-    bl_label = "Sculta Model Action"
+    bl_label = "Sculta 模型操作"
     bl_options = {"REGISTER", "UNDO"}
 
-    action: EnumProperty(items=[(key, name, "") for key, name in (
-        ("REBUILD", "Rebuild Geometry"), ("RESET", "Reset Parameters"), ("DUPLICATE", "Duplicate Model"),
-        ("DELETE", "Delete Model"), ("FREEZE", "Freeze Geometry"), ("RESTORE", "Restore Parametric Model"),
-        ("CONVERT", "Create Native Mesh Copy"), ("HYBRID", "Toggle Hybrid Mode"),
-        ("OPEN", "Open Source"), ("RUN", "Run Source"), ("VALIDATE", "Validate Source"),
-        ("SAVE_PRESET", "Save Parameter Preset"), ("LOAD_PRESET", "Apply Parameter Preset"),
-        ("ERROR_LINE", "Go to Error Line"),
+    action: EnumProperty(name="操作", items=[(key, name, "") for key, name in (
+        ("REBUILD", "重建几何体"), ("RESET", "重置参数"), ("DUPLICATE", "复制模型"),
+        ("DELETE", "删除模型"), ("FREEZE", "冻结几何体"), ("RESTORE", "恢复参数化模型"),
+        ("CONVERT", "创建独立网格副本"), ("HYBRID", "切换混合模式"),
+        ("OPEN", "打开源码"), ("RUN", "运行源码"), ("VALIDATE", "校验源码"),
+        ("SAVE_PRESET", "保存参数预设"), ("LOAD_PRESET", "应用参数预设"),
+        ("ERROR_LINE", "跳转到出错行"),
     )])
 
     @classmethod
@@ -414,11 +414,11 @@ class SCULTA_OT_model(bpy.types.Operator):
                     model.source.cursor_set(max(0, min(len(model.source.lines), int(line[1])) - 1))
         elif action == "VALIDATE":
             if model.source is None:
-                raise ValueError("Create or open the model source first")
+                raise ValueError("请先创建或打开模型源码")
             RUNTIME.auxiliary(root, context.scene, {"action": "validate", "code": model.source.as_string()})
         elif action == "RUN":
             if model.mode == "NATIVE" or model.source is None:
-                raise ValueError("Restore a parametric model with a source before running it")
+                raise ValueError("请先恢复参数化模型并确认模型有源码")
             model.kind = "SCRIPT"
             queue(root, context, immediate=True)
         elif action == "SAVE_PRESET":
@@ -432,11 +432,11 @@ class SCULTA_OT_model(bpy.types.Operator):
 
 class SCULTA_OT_import(bpy.types.Operator, ImportHelper):
     bl_idname = "sculta.import_file"
-    bl_label = "Import Sculta File"
+    bl_label = "导入 Sculta 文件"
     bl_options = {"REGISTER", "UNDO"}
 
     filter_glob: StringProperty(default="*.sculta;*.json", options={"HIDDEN"})
-    kind: EnumProperty(items=(("SCRIPT", "Sculta-Pipe", ""), ("PARAMETERS", "Parameters JSON", "")))
+    kind: EnumProperty(name="类型", items=(("SCRIPT", "Sculta-Pipe 脚本", ""), ("PARAMETERS", "参数（JSON）", "")))
 
     @classmethod
     def poll(cls, context):
@@ -447,13 +447,13 @@ class SCULTA_OT_import(bpy.types.Operator, ImportHelper):
             with Path(self.filepath).open("rb") as stream:
                 raw = stream.read(256 * 1024 + 1)
             if len(raw) > 256 * 1024:
-                raise ValueError("File exceeds the 256 KiB limit")
+                raise ValueError("文件大小超过 256 KiB")
             source = raw.decode("utf-8")
             if self.kind == "PARAMETERS":
                 data = json.loads(source)
                 template = TEMPLATES[data["template"]]
                 if data["schema"] != 1 or data["template_version"] != template.version:
-                    raise ValueError("Unsupported parameter file version")
+                    raise ValueError("不支持此参数文件版本")
                 template.generate(data["parameters"])
                 root = create_model(context, data["template"])
                 set_values(root, data["parameters"])
@@ -461,7 +461,7 @@ class SCULTA_OT_import(bpy.types.Operator, ImportHelper):
                 root = create_model(context, "SCRIPT")
                 root.sculta.source.clear()
                 root.sculta.source.write(source)
-                self.report({"INFO"}, "Script loaded. Use Run Edited Source to evaluate it.")
+                self.report({"INFO"}, "已加载脚本，请点击“运行修改后的源码”生成模型。")
                 return {"FINISHED"}
             queue(root, context, immediate=True)
         except ERRORS as error:
@@ -472,16 +472,16 @@ class SCULTA_OT_import(bpy.types.Operator, ImportHelper):
 
 class SCULTA_OT_export(bpy.types.Operator, ExportHelper):
     bl_idname = "sculta.export_file"
-    bl_label = "Export Sculta Model"
+    bl_label = "导出 Sculta 模型"
     filename_ext = ""
 
-    format: EnumProperty(items=[
-        *((ext, ext.upper(), "Engine-side export") for ext in EXPORTS),
-        ("sculta", "Sculta-Pipe Source", "Current model source"),
-        ("json", "Parameters JSON", "Template and dimensions"),
-        ("bom", "Design Part List", "Design-reference dimensions"),
+    format: EnumProperty(name="格式", items=[
+        *((ext, ext.upper(), "使用引擎导出") for ext in EXPORTS),
+        ("sculta", "Sculta-Pipe 源码", "当前模型的源码"),
+        ("json", "参数（JSON）", "模板和尺寸"),
+        ("bom", "设计零件清单", "设计参考尺寸"),
     ])
-    part: StringProperty(name="Part ID", description="Required for multi-part CAD and mesh formats other than GLB")
+    part: StringProperty(name="零件标识", description="导出多零件模型时，除 GLB 外的 CAD 和网格格式都需要指定零件标识")
 
     @classmethod
     def poll(cls, context):
@@ -522,10 +522,10 @@ class SCULTA_OT_export(bpy.types.Operator, ExportHelper):
 
 class SCULTA_OT_material(bpy.types.Operator):
     bl_idname = "sculta.material"
-    bl_label = "Set Sculta Material"
+    bl_label = "设置 Sculta 材质"
     bl_options = {"REGISTER", "UNDO"}
 
-    preset: EnumProperty(items=[(key, key, "") for key in PRESETS])
+    preset: EnumProperty(name="材质预设", items=[(key, MATERIAL_NAMES[key], "") for key in PRESETS])
 
     @classmethod
     def poll(cls, context):
@@ -550,7 +550,7 @@ class SCULTA_OT_material(bpy.types.Operator):
 
 class SCULTA_OT_nodes(bpy.types.Operator):
     bl_idname = "sculta.add_offset_nodes"
-    bl_label = "Add Offset Geometry Nodes"
+    bl_label = "添加几何偏移节点"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -570,7 +570,7 @@ class SCULTA_OT_nodes(bpy.types.Operator):
 class ScultaPanel:
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Sculta"
+    bl_category = "Sculta 建模"
 
     @staticmethod
     def action(layout, action, label):
@@ -578,35 +578,36 @@ class ScultaPanel:
 
 
 class SCULTA_PT_engine(ScultaPanel, bpy.types.Panel):
-    bl_label = "Sculta Engine"
+    bl_label = "Sculta 引擎"
 
     def draw(self, context):
         layout = self.layout
-        layout.label(text=RUNTIME.connection, icon="CHECKMARK" if RUNTIME.connected else "INFO")
-        caption = f"Extension {__version__}"
+        for line in wrap(RUNTIME.connection, 20):
+            layout.label(text=line, icon="CHECKMARK" if RUNTIME.connected else "INFO")
+        caption = f"插件 {__version__}"
         if RUNTIME.version:
-            caption += f" · Engine {RUNTIME.version}"
+            caption += f" · 引擎 {RUNTIME.version}"
         layout.label(text=caption)
         if RUNTIME.engine.owned:
-            layout.label(text=f"Managed process · port {RUNTIME.engine.port}")
+            layout.label(text=f"插件托管 · 端口 {RUNTIME.engine.port}")
         row = layout.row(align=True)
-        for action, label in (("START", "Start"), ("STOP", "Stop"), ("RESTART", "Restart")):
+        for action, label in (("START", "启动"), ("STOP", "停止"), ("RESTART", "重启")):
             button = row.row(align=True)
             button.enabled = RUNTIME.engine.owned == (action != "START")
             button.operator("sculta.engine", text=label).action = action
         row = layout.row(align=True)
-        for action, label in (("RECONNECT", "Reconnect"), ("SETTINGS", "Settings"), ("LOGS", "Logs")):
+        for action, label in (("RECONNECT", "重新连接"), ("SETTINGS", "设置"), ("LOGS", "日志")):
             row.operator("sculta.engine", text=label).action = action
 
 
 class SCULTA_PT_model(ScultaPanel, bpy.types.Panel):
-    bl_label = "Modeling"
+    bl_label = "建模"
 
     def draw(self, context):
         layout = self.layout
         row = layout.row(align=True)
         row.prop(context.scene, "sculta_template", text="")
-        row.operator("sculta.create", text="Create").kind = context.scene.sculta_template
+        row.operator("sculta.create", text="创建").kind = context.scene.sculta_template
         root = active_root(context)
         for item in context.scene.objects:
             if item.type == "EMPTY" and item.get(MODEL_ID):
@@ -617,25 +618,25 @@ class SCULTA_PT_model(ScultaPanel, bpy.types.Panel):
         layout.label(text=model.bl_rna.properties["mode"].enum_items[model.mode].name)
         status = RUNTIME.status.get(root[MODEL_ID])
         if status:
-            for line in wrap(status, 49):
+            for line in wrap(status, 20):
                 layout.label(text=line)
         row = layout.row(align=True)
-        self.action(row, "DUPLICATE", "Duplicate")
-        self.action(row, "DELETE", "Delete")
+        self.action(row, "DUPLICATE", "复制")
+        self.action(row, "DELETE", "删除")
         if model.mode == "NATIVE":
-            self.action(layout, "RESTORE", "Restore Parametric Model")
+            self.action(layout, "RESTORE", "恢复参数化模型")
         else:
             row = layout.row(align=True)
-            self.action(row, "REBUILD", "Rebuild")
-            self.action(row, "FREEZE", "Freeze")
-            self.action(layout, "HYBRID", "Use Hybrid Mode" if model.mode != "HYBRID" else "Use Parametric Mode")
-        self.action(layout, "CONVERT", "Create Native Mesh Copy")
+            self.action(row, "REBUILD", "重建")
+            self.action(row, "FREEZE", "冻结")
+            self.action(layout, "HYBRID", "切换到混合模式" if model.mode != "HYBRID" else "切换到参数化模式")
+        self.action(layout, "CONVERT", "创建独立网格副本")
         if SCULTA_OT_nodes.poll(context):
             layout.operator("sculta.add_offset_nodes")
 
 
 class SCULTA_PT_parameters(ScultaPanel, bpy.types.Panel):
-    bl_label = "Parameters"
+    bl_label = "参数"
 
     @classmethod
     def poll(cls, context):
@@ -649,38 +650,38 @@ class SCULTA_PT_parameters(ScultaPanel, bpy.types.Panel):
         layout.enabled = model.mode != "NATIVE"
         layout.prop(model, "live")
         for field in TEMPLATES[model.kind].parameters:
-            label = f"{field.label} (mm)" if field.unit == "mm" else field.label
+            label = f"{field.label}（毫米）" if field.unit == "mm" else field.label
             layout.prop(model, field.key, text=label)
         row = layout.row(align=True)
-        self.action(row, "RESET", "Reset")
-        self.action(row, "SAVE_PRESET", "Save Preset")
+        self.action(row, "RESET", "重置")
+        self.action(row, "SAVE_PRESET", "保存预设")
         if model.preset:
-            self.action(row, "LOAD_PRESET", "Apply Preset")
-        layout.operator("sculta.import_file", text="Import Parameters").kind = "PARAMETERS"
+            self.action(row, "LOAD_PRESET", "应用预设")
+        layout.operator("sculta.import_file", text="导入参数").kind = "PARAMETERS"
         if SCULTA_OT_material.poll(context):
             layout.operator("sculta.material")
 
 
 class SCULTA_PT_source(ScultaPanel, bpy.types.Panel):
-    bl_label = "Sculta-Pipe Source"
+    bl_label = "Sculta-Pipe 源码"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         layout = self.layout
-        layout.operator("sculta.import_file", text="Load Script").kind = "SCRIPT"
+        layout.operator("sculta.import_file", text="加载脚本").kind = "SCRIPT"
         root = active_root(context)
         if root:
-            self.action(layout, "OPEN", "Open in Text Editor")
-            self.action(layout, "VALIDATE", "Validate Source")
-            self.action(layout, "RUN", "Run Edited Source")
+            self.action(layout, "OPEN", "在文本编辑器中打开")
+            self.action(layout, "VALIDATE", "校验源码")
+            self.action(layout, "RUN", "运行修改后的源码")
             message = RUNTIME.status.get(root[MODEL_ID], "")
             if re.search(r"\b(?:line\s+|L)\d+\b", message, re.IGNORECASE):
-                self.action(layout, "ERROR_LINE", "Go to Error Line")
-            layout.operator("sculta.export_file", text="Save Source").format = "sculta"
+                self.action(layout, "ERROR_LINE", "跳转到出错行")
+            layout.operator("sculta.export_file", text="保存源码").format = "sculta"
 
 
 class SCULTA_PT_export(ScultaPanel, bpy.types.Panel):
-    bl_label = "Export"
+    bl_label = "导出"
     bl_options = {"DEFAULT_CLOSED"}
 
     @classmethod
@@ -691,20 +692,20 @@ class SCULTA_PT_export(ScultaPanel, bpy.types.Panel):
         root = active_root(context)
         grid = self.layout.grid_flow(columns=2, align=True)
         for ext in EXPORTS:
-            grid.operator("sculta.export_file", text=f"Engine {ext.upper()}").format = ext
+            grid.operator("sculta.export_file", text=f"导出 {ext.upper()}").format = ext
         if root.sculta.kind in TEMPLATES:
-            self.layout.operator("sculta.export_file", text="Parameters JSON").format = "json"
-            self.layout.operator("sculta.export_file", text="Design Part List JSON").format = "bom"
+            self.layout.operator("sculta.export_file", text="参数（JSON）").format = "json"
+            self.layout.operator("sculta.export_file", text="设计零件清单（JSON）").format = "bom"
 
 
 class SCULTA_PT_diagnostics(ScultaPanel, bpy.types.Panel):
-    bl_label = "Diagnostics"
+    bl_label = "诊断"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         layout = self.layout
         system, arch = platform_key()
-        layout.label(text=f"Platform: {system} {arch}")
+        layout.label(text=f"平台 {system} {arch}")
         settings = preferences()
         try:
             path = find_engine(bpy.path.abspath(settings.executable) if settings and settings.executable else "")
@@ -712,8 +713,8 @@ class SCULTA_PT_diagnostics(ScultaPanel, bpy.types.Panel):
         except ERRORS as error:
             layout.label(text=str(error))
         if RUNTIME.last_timing:
-            layout.label(text=f"Last rebuild: {RUNTIME.last_timing['total_ms']:.1f} ms")
-        layout.operator("sculta.engine", text="Open Diagnostic Logs").action = "LOGS"
+            layout.label(text=f"上次重建耗时 {RUNTIME.last_timing['total_ms']:.1f} 毫秒")
+        layout.operator("sculta.engine", text="打开诊断日志").action = "LOGS"
 
 
 def wrap(text, length):
@@ -760,12 +761,12 @@ def _handlers():
 def register():
     global RUNTIME
     if bpy.app.version < (5, 2, 0):
-        raise RuntimeError("Sculta for Blender requires Blender 5.2 or newer")
+        raise RuntimeError("Sculta 需要 Blender 5.2 或更高版本")
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Object.sculta = PointerProperty(type=ModelSettings)
     bpy.types.Scene.sculta_active_model = PointerProperty(type=bpy.types.Object)
-    bpy.types.Scene.sculta_template = EnumProperty(name="Template", items=KINDS)
+    bpy.types.Scene.sculta_template = EnumProperty(name="模板", items=KINDS)
     RUNTIME = Runtime()
     RUNTIME.port_provider = configured_port
     for handlers in _handlers():
