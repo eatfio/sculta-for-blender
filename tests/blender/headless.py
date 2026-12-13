@@ -3,6 +3,7 @@
 import importlib
 import json
 import os
+import runpy
 import socket
 import statistics
 import time
@@ -89,6 +90,8 @@ def benchmark():
             "faces": sum(len(obj.data.polygons) for obj in parts),
         }
         bpy.ops.sculta.model(action="DELETE")
+    if evidence_dir:
+        (Path(evidence_dir) / "benchmark.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     print("SCULTA_BENCHMARK " + json.dumps(results, sort_keys=True), flush=True)
 
 
@@ -227,8 +230,12 @@ assert bpy.ops.sculta.model(action="DELETE") == {"FINISHED"}
 assert bpy.data.objects.get("Unrelated child") is not None
 assert bpy.data.objects["Unrelated child"].parent is None
 
+evidence_dir = os.environ.get("SCULTA_EVIDENCE")
 if os.environ.get("SCULTA_BENCHMARK") == "1":
     benchmark()
+if evidence_dir:
+    capture = runpy.run_path(str(Path(__file__).with_name("evidence.py")))["capture"]
+    capture(Path(evidence_dir), addon, mesh_update, create, settled)
 job_directory = runtime.engine.logs.name
 module = addon.PACKAGE
 assert bpy.ops.preferences.addon_disable(module=module) == {"FINISHED"}

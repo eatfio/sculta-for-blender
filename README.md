@@ -16,6 +16,6 @@ Sculta Studio brings local Sculta-Pipe modeling into the Blender viewport. Versi
 
 The process listens on `127.0.0.1:8080` by default. Windows and macOS users can build the pinned Rust source or connect to a compatible local binary. Linux x86_64 and aarch64 users can use the checksum-pinned installer. [Installation](docs/installation.md)
 
-[简体中文](README.zh-CN.md) · [Roadmap (中文)](docs/roadmap.md) · [User guide](docs/user-guide.md) · [Testing](docs/testing.md) · [Limitations](docs/known-issues.md) · [Architecture](docs/architecture.md)
+[简体中文](README.zh-CN.md) · [Roadmap (中文)](docs/roadmap.md) · [Cloud development & acceptance (中文)](docs/cloud.md) · [User guide](docs/user-guide.md) · [Testing](docs/testing.md) · [Limitations](docs/known-issues.md) · [Architecture](docs/architecture.md)
 
 Licensed under GPL-3.0-or-later. The ZIP includes the extension source and license. [License](LICENSE)

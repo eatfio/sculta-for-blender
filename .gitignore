@@ -8,3 +8,4 @@ dist/*.zip
 
 dist/SHA256SUMS
 /local-engine/
+/artifacts/

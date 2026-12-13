@@ -28,12 +28,38 @@ jobs:
         run: |
           SCULTA_ENGINE="$RUNNER_TEMP/sculta-engine/forma-server" python -m pytest -q tests/integration
 
+  cloud:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash scripts/cloud.sh setup
+      - name: Test installed ZIP, render views and check the Blender event loop
+        env:
+          SCULTA_WINDOW: '1'
+        run: bash scripts/cloud.sh check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sculta-acceptance
+          path: artifacts/acceptance-*/
+          if-no-files-found: warn
+          retention-days: 14
+
   blender:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-15]
         blender: ['5.2', '5.3']
+        exclude:
+          - os: ubuntu-24.04
+            blender: '5.3'  # Covered by the cloud job.
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
