@@ -20,7 +20,7 @@ bash scripts/cloud.sh check
 
 脚本运行 Ruff、单元与真实引擎测试、插件打包及校验、隔离配置安装、中文环境建模、导出、保存重开、计时及 CPU 渲染。测试使用空闲端口。跳过测试或缺少 Blender 完成标志会导致失败。每次输出到独立的 `artifacts/acceptance-*` 子目录。
 
-有图形环境依赖时可运行 `SCULTA_WINDOW=1 bash scripts/cloud.sh check`。此模式需要 xvfb-run、xauth 和支持 Blender 的 Mesa 软件渲染驱动。窗口测试通过 Blender 操作符创建物体，让应用自身调度定时器，核对宽度变化并保存截图。后台套件则主动轮询定时器。
+有图形环境依赖时可运行 `SCULTA_WINDOW=1 bash scripts/cloud.sh check`。此模式需要 xvfb-run、xauth、ImageMagick 的 import 和支持 Blender 的 Mesa 软件渲染驱动。窗口测试通过 Blender 操作符创建物体，让应用自身调度定时器，核对宽度变化和 Sculta 侧栏，截取虚拟显示器并检查画面亮度分布。后台套件则主动轮询定时器。
 
 ## 查看 GitHub 结果
 

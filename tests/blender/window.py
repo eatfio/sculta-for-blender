@@ -3,6 +3,7 @@
 import importlib
 import os
 import socket
+import subprocess
 import time
 import traceback
 from pathlib import Path
@@ -36,6 +37,10 @@ def exercise():
     space.show_region_ui = True
     space.region_3d.view_distance = 3
     space.region_3d.view_location = (0, 0, 0.375)
+    yield
+    sidebar = next(region for region in area.regions if region.type == "UI")
+    sidebar.active_panel_category = addon.ScultaPanel.bl_category
+    area.tag_redraw()
     assert bpy.ops.sculta.create(kind="BOX") == {"FINISHED"}
     root = addon.active_root(bpy.context)
     for width in (1000, 1250):
@@ -45,8 +50,19 @@ def exercise():
         bpy.context.view_layer.update()
         part, = addon.parts_for(root)
         assert abs(part.dimensions.x * 1000 - width) < 0.1 and part.visible_get()
-    yield
-    assert bpy.ops.screen.screenshot(filepath=str(folder / "window.png")) == {"FINISHED"}
+    for _ in range(3):
+        yield
+    assert sidebar.active_panel_category == addon.ScultaPanel.bl_category
+    # The OpenGL back buffer can be blank after a swap on software-rendered X11.
+    path = folder / "window.png"
+    subprocess.run(["import", "-window", "root", str(path)], timeout=15, check=True)
+    image = bpy.data.images.load(str(path))
+    try:
+        # Sample the red channel across the screen to reject empty or solid frames.
+        pixels = image.pixels[:][::64]
+        assert max(pixels) - min(pixels) > 0.3 and sum(p > 0.01 for p in pixels) > len(pixels) // 5
+    finally:
+        bpy.data.images.remove(image)
     (folder / "window.txt").write_text("Blender event loop: 1000 -> 1250 mm OK", encoding="utf-8")
 
 

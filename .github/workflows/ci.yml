@@ -38,6 +38,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Ensure virtual display and capture tools
+        run: |
+          if ! command -v import || ! command -v xvfb-run || ! command -v xauth; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends imagemagick xvfb xauth
+          fi
       - run: bash scripts/cloud.sh setup
       - name: Test installed ZIP, render views and check the Blender event loop
         env:

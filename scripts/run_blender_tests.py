@@ -35,8 +35,10 @@ def main():
             "SCULTA_BENCHMARK": str(int(args.benchmark)),
         }
         script = "window.py" if args.window else "headless.py"
-        command = ["xvfb-run", "-a", args.blender, "-p", "0", "0", "1200", "900"] if args.window else [args.blender, "-b"]
+        command = [args.blender, "-b"]
         if args.window:
+            command = ["xvfb-run", "-a", "-s", "-screen 0 1280x960x24", args.blender,
+                       "--gpu-backend", "opengl", "-p", "0", "0", "1280", "960"]
             env["LIBGL_ALWAYS_SOFTWARE"] = "1"
         subprocess.run(
             [*command, "-noaudio", "-t", "2", "--factory-startup", "--python-exit-code", "1",
