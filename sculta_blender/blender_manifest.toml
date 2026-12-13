@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+id = "sculta_blender"
+version = "0.1.0"
+name = "Sculta for Blender"
+tagline = "Edit parametric CAD geometry with a local Sculta engine"
+maintainer = "Sculta for Blender contributors"
+type = "add-on"
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Modeling", "Mesh"]
+
+[permissions]
+network = "Communicate with a Sculta engine on this computer"
+files = "Read user-selected scripts and write requested exports"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "**/__pycache__/", "**/*.pyc"]

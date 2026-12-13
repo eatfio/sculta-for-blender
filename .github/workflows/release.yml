@@ -1,0 +1,33 @@
+name: Prepare release artifact
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: blender
+        shell: bash
+        run: |
+          python scripts/setup_blender.py --version 5.3 \
+            --directory "$RUNNER_TEMP/blender" --github-output "$GITHUB_OUTPUT"
+      - run: python scripts/build_extension.py --blender "${{ steps.blender.outputs.executable }}"
+      - run: python scripts/setup_engine.py --directory "$RUNNER_TEMP/engine"
+      - run: >-
+          python scripts/run_blender_tests.py
+          --blender "${{ steps.blender.outputs.executable }}"
+          --engine "$RUNNER_TEMP/engine/forma-server"
+      - run: sha256sum dist/*.zip > dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sculta-release-candidate
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
